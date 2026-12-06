@@ -77,7 +77,6 @@ public class V8 extends V8Object {
         return mLocker;
     }
 
-    @Nullable
     public String executeStringScript(String script) {
         return runOnWorker(() -> {
             ensureActive();

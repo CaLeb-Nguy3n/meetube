@@ -22,7 +22,6 @@ public class V8Array extends V8Object {
         return mItems[index];
     }
 
-    @Nullable
     public String getString(int index) {
         Object v = get(index);
         return v == null ? null : String.valueOf(v);
