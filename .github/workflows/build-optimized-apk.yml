@@ -1,0 +1,110 @@
+name: Build Optimized MeeTube APK
+
+on:
+  push:
+    branches:
+      - 'perf/**'
+      - 'main'
+  workflow_dispatch:
+    inputs:
+      side_by_side:
+        description: 'Install side-by-side with official MeeTube (io.yash.meetube.opt)'
+        type: boolean
+        default: true
+      disable_r8:
+        description: 'Disable R8 minification & resource shrinking (A/B comparison)'
+        type: boolean
+        default: false
+
+jobs:
+  test-and-build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+          cache: 'gradle'
+
+      - name: Prepare signing keystore
+        env:
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+          KEY_STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD }}
+          ALIAS: ${{ secrets.ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -n "$SIGNING_KEY" ]; then
+            echo "$SIGNING_KEY" | base64 --decode > "$RUNNER_TEMP/release.jks"
+            STORE_PASS="${KEY_STORE_PASSWORD:-123456}"
+            KEY_ALIAS="${ALIAS:-meetube}"
+            KEY_PASS="${KEY_PASSWORD:-$STORE_PASS}"
+          else
+            echo "::warning::SIGNING_KEY secret not set — generating one-off keystore. Set SIGNING_KEY secret for in-place updates without signature conflicts."
+            STORE_PASS="123456"
+            KEY_ALIAS="meetube"
+            KEY_PASS="123456"
+            keytool -genkeypair -v \
+              -keystore "$RUNNER_TEMP/release.jks" \
+              -storepass "$STORE_PASS" \
+              -alias "$KEY_ALIAS" \
+              -keypass "$KEY_PASS" \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=MeeTube Optimized, OU=Perf, O=MeeTube, L=Local, ST=Local, C=US"
+          fi
+          {
+            echo "storeFile=$RUNNER_TEMP/release.jks"
+            echo "storePassword=$STORE_PASS"
+            echo "keyAlias=$KEY_ALIAS"
+            echo "keyPassword=$KEY_PASS"
+          } > keystore.properties
+
+      - name: Run targeted RAM, cache, accent & player unit tests
+        run: |
+          chmod +x gradlew
+          ./gradlew :mobile:testStmobileDebugUnitTest \
+            --tests com.newtube.mobile.NewTubeGlideModuleRamTest \
+            --tests com.newtube.mobile.player.RamAndStorageOptimizationTest \
+            --tests com.newtube.mobile.ui.common.AccentGridTest \
+            --tests com.newtube.mobile.player.Media3PlayerLoadControlTest \
+            --tests com.newtube.mobile.player.BufferDefaultAlignmentTest \
+            --tests com.newtube.mobile.ui.playback.MeeTuneAccentTest
+
+      - name: Build optimized arm64-v8a Release APK
+        env:
+          SIDE_BY_SIDE: ${{ github.event_name == 'workflow_dispatch' && format('{0}', inputs.side_by_side) || 'true' }}
+          DISABLE_R8: ${{ github.event_name == 'workflow_dispatch' && format('{0}', inputs.disable_r8) || 'false' }}
+        run: |
+          EXTRA_FLAGS="-PphoneArm64Only"
+          if [ "$SIDE_BY_SIDE" = "true" ]; then
+            EXTRA_FLAGS="$EXTRA_FLAGS -PsideBySide"
+          fi
+          if [ "$DISABLE_R8" = "true" ]; then
+            EXTRA_FLAGS="$EXTRA_FLAGS -PdisableR8"
+          fi
+          echo "Running: ./gradlew :mobile:assembleStmobileRelease $EXTRA_FLAGS"
+          ./gradlew :mobile:assembleStmobileRelease $EXTRA_FLAGS
+
+      - name: Package & report APK size
+        run: |
+          mkdir -p dist
+          cp mobile/build/outputs/renamed_apks/stmobileRelease/*.apk dist/
+          ls -lh dist/
+          {
+            echo "### Optimized MeeTube APK"
+            echo '```'
+            ls -lh dist/
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: meetube-optimized-arm64-apk
+          path: dist/*.apk
+          retention-days: 14

@@ -1173,6 +1173,18 @@ public class MobileMainApplication extends MainApplication {
             com.newtube.mobile.ui.common.AppIcon.applyPending(this);
         }
 
+        // Release decoded feed thumbnails when UI hides (e.g. background audio) or under memory pressure.
+        try {
+            com.bumptech.glide.Glide glide = com.bumptech.glide.Glide.get(this);
+            if (level == TRIM_MEMORY_UI_HIDDEN) {
+                glide.clearMemory();
+            } else {
+                glide.trimMemory(level);
+            }
+        } catch (Throwable ignored) {
+            // Glide not initialized yet or unavailable in unit test environment.
+        }
+
         if (level >= TRIM_MEMORY_RUNNING_LOW) {
             if (level != TRIM_MEMORY_UI_HIDDEN) {
                 SessionWarmup.onMemoryPressure();
@@ -1185,6 +1197,10 @@ public class MobileMainApplication extends MainApplication {
     public void onLowMemory() {
         super.onLowMemory();
 
+        try {
+            com.bumptech.glide.Glide.get(this).clearMemory();
+        } catch (Throwable ignored) {
+        }
         SessionWarmup.onMemoryPressure();
         VideoInfoService.releaseSigRuntime();
     }

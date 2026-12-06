@@ -18,21 +18,43 @@
 
 # Begin Enable minification
 
-#-ignorewarnings
 -dontobfuscate
 
 -keepattributes SourceFile,LineNumberTable
 -keepattributes Signature
 -keepattributes *Annotation*
-#-keepattributes InnerClasses
 
-#-keep public class com.liskovsoft.youtubeapi.** { *; }
-#-keep class okhttp3.**{*;}
-#-keep interface okhttp3.** { *; }
+# Reflection-accessed Media3 DASH manifest fields (LiveDashManifestParser -> Helpers.getField/setField)
+-keep class androidx.media3.exoplayer.dash.manifest.** { *; }
+
+# Reflection-accessed SwipeRefreshLayout internals (HapticSwipeRefreshLayout)
+-keepclassmembers class androidx.swiperefreshlayout.widget.SwipeRefreshLayout {
+    <fields>;
+}
+
+# JsonPath / Retrofit / Gson models parsed via ReflectionHelper.getDeclaredFields()
+-keep class com.liskovsoft.youtubeapi.** { *; }
+-keep class com.liskovsoft.googlecommon.** { *; }
+-keep class com.liskovsoft.mediaserviceinterfaces.** { *; }
+
+# Native / JNI bridges
+-keep class com.eclipsesource.v8.** { *; }
+-keep class org.chromium.net.** { *; }
+-keep class org.conscrypt.** { *; }
+-keep class org.brotli.dec.** { *; }
+
+# Glide generated module & WebP decoder
+-keep class com.newtube.mobile.NewTubeGlideModule { *; }
+-keep class com.bumptech.glide.integration.webp.** { *; }
 
 -dontwarn org.codehaus.mojo.animal_sniffer.IgnoreJRERequirement
 -dontwarn com.jayway.jsonpath.**
 -dontwarn retrofit2.**
 -dontwarn org.slf4j.**
+-dontwarn org.conscrypt.**
+-dontwarn org.chromium.net.**
+-dontwarn com.eclipsesource.v8.**
+-dontwarn java.lang.invoke.**
+-dontwarn javax.annotation.**
 
 # End Enable minification

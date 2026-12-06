@@ -190,10 +190,15 @@ android {
         abi {
             enable = true
             reset()
-            // Note, Android could soon start warning users when they run 32-bit apps
-            //include 'x86', 'x86_64', 'armeabi-v7a', 'arm64-v8a' //select ABIs to build APKs for
-            include 'armeabi-v7a', 'arm64-v8a', 'x86' // v7a main build, x86 for WSL, v8a for Pixel Tablet (no 32 bit support)
-            universalApk = true //generate an additional APK that contains all the ABIs
+            if (project.hasProperty('phoneArm64Only')) {
+                include 'arm64-v8a'
+                universalApk = false
+            } else {
+                // Note, Android could soon start warning users when they run 32-bit apps
+                //include 'x86', 'x86_64', 'armeabi-v7a', 'arm64-v8a' //select ABIs to build APKs for
+                include 'armeabi-v7a', 'arm64-v8a', 'x86' // v7a main build, x86 for WSL, v8a for Pixel Tablet (no 32 bit support)
+                universalApk = true //generate an additional APK that contains all the ABIs
+            }
         }
     }
 
@@ -210,9 +215,13 @@ android {
     
     buildTypes {
         release {
-            // Enable minification
-            // shrinkResources true
-            // minifyEnabled true
+            // R8 dead-code elimination + resource shrinking with audited -dontobfuscate keep rules
+            // (pass -PdisableR8 to bypass for quick A/B comparisons).
+            minifyEnabled !project.hasProperty('disableR8')
+            shrinkResources !project.hasProperty('disableR8')
+            if (project.hasProperty('sideBySide')) {
+                applicationIdSuffix ".opt"
+            }
 
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
 
@@ -244,6 +253,7 @@ android {
             debuggable false
             // Retain the production no-minification contract while measuring release code.
             minifyEnabled false
+            shrinkResources false
             matchingFallbacks = ['release']
             buildConfigField "boolean", "BENCHMARK", "true"
             // Match the existing debug install identity; never require uninstalling user data.
@@ -496,9 +506,10 @@ def generateSabrProofProto = tasks.register('generateSabrProofProto', Exec) {
     inputs.files(configurations.sabrProofProtoc)
     outputs.dir(sabrProofGeneratedJava)
     doFirst {
-        def compiler = configurations.sabrProofProtoc.singleFile
+        def customProtoc = project.findProperty('protocPath')?.toString()
+        def compiler = customProtoc ? new File(customProtoc) : configurations.sabrProofProtoc.singleFile
         if (!compiler.canExecute() && !compiler.setExecutable(true)) {
-            throw new GradleException('Cannot execute the SABR proof schema compiler')
+            throw new GradleException('Cannot execute the SABR proof schema compiler: ' + compiler.absolutePath)
         }
         def destination = sabrProofGeneratedJava.get().asFile
         destination.mkdirs()
