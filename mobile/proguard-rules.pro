@@ -56,5 +56,8 @@
 -dontwarn com.eclipsesource.v8.**
 -dontwarn java.lang.invoke.**
 -dontwarn javax.annotation.**
+-dontwarn com.sun.jna.**
+-dontwarn javax.naming.**
+-dontwarn lombok.**
 
 # End Enable minification
