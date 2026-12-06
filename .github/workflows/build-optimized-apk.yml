@@ -11,12 +11,16 @@ on:
         description: 'Install side-by-side with official MeeTube (io.yash.meetube.opt)'
         type: boolean
         default: true
+      compact_locales:
+        description: 'Keep only English + Vietnamese strings (~2.5 MB smaller APK & RAM)'
+        type: boolean
+        default: true
       disable_r8:
         description: 'Disable R8 minification & resource shrinking (A/B comparison)'
         type: boolean
         default: false
-      use_j2v8:
-        description: 'Fall back to legacy 32 MB J2V8 instead of QuickJS'
+      use_quickjs:
+        description: 'Experimental: use QuickJS instead of J2V8 JIT (slow player.js solve)'
         type: boolean
         default: false
 
@@ -71,8 +75,9 @@ jobs:
             STORE_PASS="${KEY_STORE_PASSWORD:-123456}"
             KEY_ALIAS="${ALIAS:-meetube}"
             KEY_PASS="${KEY_PASSWORD:-$STORE_PASS}"
+            echo "Using persistent SIGNING_KEY secret."
           else
-            echo "::warning::SIGNING_KEY secret not set — generating one-off keystore. Set SIGNING_KEY secret for in-place updates without signature conflicts."
+            echo "::warning::SIGNING_KEY secret not set — generating one-off keystore."
             STORE_PASS="123456"
             KEY_ALIAS="meetube"
             KEY_PASS="123456"
@@ -106,25 +111,29 @@ jobs:
       - name: Build optimized arm64-v8a Release APK
         env:
           SIDE_BY_SIDE: ${{ github.event_name == 'workflow_dispatch' && format('{0}', inputs.side_by_side) || 'true' }}
+          COMPACT_LOCALES: ${{ github.event_name == 'workflow_dispatch' && format('{0}', inputs.compact_locales) || 'true' }}
           DISABLE_R8: ${{ github.event_name == 'workflow_dispatch' && format('{0}', inputs.disable_r8) || 'false' }}
-          USE_J2V8: ${{ github.event_name == 'workflow_dispatch' && format('{0}', inputs.use_j2v8) || 'false' }}
+          USE_QUICKJS: ${{ github.event_name == 'workflow_dispatch' && format('{0}', inputs.use_quickjs) || 'false' }}
         run: |
           EXTRA_FLAGS="-PphoneArm64Only"
           if [ "$SIDE_BY_SIDE" = "true" ]; then
             EXTRA_FLAGS="$EXTRA_FLAGS -PsideBySide"
           fi
+          if [ "$COMPACT_LOCALES" = "true" ]; then
+            EXTRA_FLAGS="$EXTRA_FLAGS -PcompactLocales"
+          fi
           if [ "$DISABLE_R8" = "true" ]; then
             EXTRA_FLAGS="$EXTRA_FLAGS -PdisableR8"
           fi
-          if [ "$USE_J2V8" = "true" ]; then
-            EXTRA_FLAGS="$EXTRA_FLAGS -PuseJ2v8"
+          if [ "$USE_QUICKJS" = "true" ]; then
+            EXTRA_FLAGS="$EXTRA_FLAGS -PuseQuickJs"
           fi
           echo "Running: ./gradlew :mobile:assembleStmobileRelease $EXTRA_FLAGS"
           ./gradlew :mobile:assembleStmobileRelease $EXTRA_FLAGS
 
       - name: Package & report APK size
         env:
-          USE_J2V8: ${{ github.event_name == 'workflow_dispatch' && format('{0}', inputs.use_j2v8) || 'false' }}
+          USE_QUICKJS: ${{ github.event_name == 'workflow_dispatch' && format('{0}', inputs.use_quickjs) || 'false' }}
         run: |
           mkdir -p dist
           cp mobile/build/outputs/renamed_apks/stmobileRelease/*.apk dist/
@@ -132,18 +141,13 @@ jobs:
           APK=$(ls dist/*.apk | head -n 1)
           echo "=== Native libs inside APK ==="
           unzip -l "$APK" | grep '\.so$' || true
-          if [ "$USE_J2V8" != "true" ]; then
-            if unzip -l "$APK" | grep -q 'libj2v8\.so'; then
-              echo "::error::libj2v8.so is still present in the QuickJS APK!"
-              exit 1
-            fi
-            if ! unzip -l "$APK" | grep -q 'libquickjs-android-wrapper\.so'; then
-              echo "::error::libquickjs-android-wrapper.so is missing from the QuickJS APK!"
-              exit 1
-            fi
+          if [ "$USE_QUICKJS" = "true" ]; then
+            unzip -l "$APK" | grep -q 'libquickjs-android-wrapper\.so'
+          else
+            unzip -l "$APK" | grep -q 'libj2v8\.so'
           fi
           {
-            echo "### Optimized MeeTube APK (QuickJS + R8)"
+            echo "### Optimized MeeTube APK"
             echo '```'
             ls -lh dist/
             unzip -l "$APK" | grep '\.so$' || true

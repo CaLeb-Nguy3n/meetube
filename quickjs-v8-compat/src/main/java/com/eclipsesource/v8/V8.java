@@ -25,9 +25,8 @@ import java.util.concurrent.atomic.AtomicInteger;
  * onTrimMemory) without cross-thread crashes or AST-parser stack overflows.</p>
  */
 public class V8 extends V8Object {
-    private static final long WORKER_OS_STACK_BYTES = 4L * 1024 * 1024;
-    private static final int QUICKJS_MAX_STACK_BYTES = 2 * 1024 * 1024;
-    private static final int QUICKJS_MEMORY_LIMIT_BYTES = 64 * 1024 * 1024;
+    private static final long WORKER_OS_STACK_BYTES = 8L * 1024 * 1024;
+    private static final int QUICKJS_MAX_STACK_BYTES = 4 * 1024 * 1024;
 
     private static final AtomicInteger THREAD_COUNTER = new AtomicInteger(1);
     private static volatile boolean sNativeLoaded = false;
@@ -52,7 +51,7 @@ public class V8 extends V8Object {
         runOnWorker(() -> {
             mContext = QuickJSContext.create();
             mContext.setMaxStackSize(QUICKJS_MAX_STACK_BYTES);
-            mContext.setMemoryLimit(QUICKJS_MEMORY_LIMIT_BYTES);
+            // Do not set a 64 MB memory cap: meriyah AST parsing of ~2-3 MB player.js exceeds 64 MB transiently.
             mGlobal = mContext.getGlobalObject();
             return null;
         });

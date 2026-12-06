@@ -1185,6 +1185,15 @@ public class MobileMainApplication extends MainApplication {
             // Glide not initialized yet or unavailable in unit test environment.
         }
 
+        if (level == TRIM_MEMORY_UI_HIDDEN) {
+            // On <=6.5 GB RAM phones, release the V8 JIT signature-solver heap when backgrounded
+            // so we keep <1s foreground opens without holding ~40-80 MB native RAM idle in background.
+            long totalRam = com.liskovsoft.sharedutils.helpers.DeviceHelpers.getDeviceRam(this);
+            if (totalRam > 0 && totalRam <= 6_500_000_000L) {
+                VideoInfoService.releaseSigRuntime();
+            }
+        }
+
         if (level >= TRIM_MEMORY_RUNNING_LOW) {
             if (level != TRIM_MEMORY_UI_HIDDEN) {
                 SessionWarmup.onMemoryPressure();
