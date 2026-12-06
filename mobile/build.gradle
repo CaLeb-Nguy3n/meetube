@@ -173,13 +173,15 @@ android {
         // its inclusion policy forbids self-updates that aren't an explicit opt-in.
         buildConfigField "boolean", "IN_APP_UPDATES", project.hasProperty('fdroid') ? "false" : "true"
 
-        // The content of Universal apk
-        ndk {
-            abiFilters 'armeabi-v7a', 'arm64-v8a'
-            // -PemulatorAbi adds native x86_64 libs so an x86_64 AVD runs Cronet/J2V8 natively
-            // instead of through ARM translation (which inflates JS-solve and CPU timings ~10x).
-            if (project.hasProperty('emulatorAbi')) {
-                abiFilters 'x86_64'
+        // The content of Universal apk (omitted under -PphoneArm64Only where splits builds arm64-v8a only)
+        if (!project.hasProperty('phoneArm64Only')) {
+            ndk {
+                abiFilters 'armeabi-v7a', 'arm64-v8a'
+                // -PemulatorAbi adds native x86_64 libs so an x86_64 AVD runs Cronet/J2V8 natively
+                // instead of through ARM translation (which inflates JS-solve and CPU timings ~10x).
+                if (project.hasProperty('emulatorAbi')) {
+                    abiFilters 'x86_64'
+                }
             }
         }
     }
