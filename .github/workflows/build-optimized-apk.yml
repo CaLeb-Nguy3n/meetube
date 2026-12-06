@@ -15,6 +15,10 @@ on:
         description: 'Disable R8 minification & resource shrinking (A/B comparison)'
         type: boolean
         default: false
+      use_j2v8:
+        description: 'Fall back to legacy 32 MB J2V8 instead of QuickJS'
+        type: boolean
+        default: false
 
 jobs:
   test-and-build:
@@ -87,10 +91,11 @@ jobs:
             echo "keyPassword=$KEY_PASS"
           } > keystore.properties
 
-      - name: Run targeted RAM, cache, accent & player unit tests
+      - name: Run targeted RAM, cache, accent, QuickJS & player unit tests
         run: |
           chmod +x gradlew
-          ./gradlew :mobile:testStmobileDebugUnitTest \
+          ./gradlew :quickjs-v8-compat:testDebugUnitTest \
+            :mobile:testStmobileDebugUnitTest \
             --tests com.newtube.mobile.NewTubeGlideModuleRamTest \
             --tests com.newtube.mobile.player.RamAndStorageOptimizationTest \
             --tests com.newtube.mobile.ui.common.AccentGridTest \
@@ -102,6 +107,7 @@ jobs:
         env:
           SIDE_BY_SIDE: ${{ github.event_name == 'workflow_dispatch' && format('{0}', inputs.side_by_side) || 'true' }}
           DISABLE_R8: ${{ github.event_name == 'workflow_dispatch' && format('{0}', inputs.disable_r8) || 'false' }}
+          USE_J2V8: ${{ github.event_name == 'workflow_dispatch' && format('{0}', inputs.use_j2v8) || 'false' }}
         run: |
           EXTRA_FLAGS="-PphoneArm64Only"
           if [ "$SIDE_BY_SIDE" = "true" ]; then
@@ -110,18 +116,37 @@ jobs:
           if [ "$DISABLE_R8" = "true" ]; then
             EXTRA_FLAGS="$EXTRA_FLAGS -PdisableR8"
           fi
+          if [ "$USE_J2V8" = "true" ]; then
+            EXTRA_FLAGS="$EXTRA_FLAGS -PuseJ2v8"
+          fi
           echo "Running: ./gradlew :mobile:assembleStmobileRelease $EXTRA_FLAGS"
           ./gradlew :mobile:assembleStmobileRelease $EXTRA_FLAGS
 
       - name: Package & report APK size
+        env:
+          USE_J2V8: ${{ github.event_name == 'workflow_dispatch' && format('{0}', inputs.use_j2v8) || 'false' }}
         run: |
           mkdir -p dist
           cp mobile/build/outputs/renamed_apks/stmobileRelease/*.apk dist/
           ls -lh dist/
+          APK=$(ls dist/*.apk | head -n 1)
+          echo "=== Native libs inside APK ==="
+          unzip -l "$APK" | grep '\.so$' || true
+          if [ "$USE_J2V8" != "true" ]; then
+            if unzip -l "$APK" | grep -q 'libj2v8\.so'; then
+              echo "::error::libj2v8.so is still present in the QuickJS APK!"
+              exit 1
+            fi
+            if ! unzip -l "$APK" | grep -q 'libquickjs-android-wrapper\.so'; then
+              echo "::error::libquickjs-android-wrapper.so is missing from the QuickJS APK!"
+              exit 1
+            fi
+          fi
           {
-            echo "### Optimized MeeTube APK"
+            echo "### Optimized MeeTube APK (QuickJS + R8)"
             echo '```'
             ls -lh dist/
+            unzip -l "$APK" | grep '\.so$' || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 

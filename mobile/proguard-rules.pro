@@ -39,6 +39,7 @@
 
 # Native / JNI bridges
 -keep class com.eclipsesource.v8.** { *; }
+-keep class com.whl.quickjs.** { *; }
 -keep class org.chromium.net.** { *; }
 -keep class org.conscrypt.** { *; }
 -keep class org.brotli.dec.** { *; }

@@ -70,6 +70,12 @@ allprojects {
             resolutionStrategy.dependencySubstitution {
                 substitute project(':j2v8') using module('com.eclipsesource.j2v8:j2v8:6.2.1') because 'F-Droid build: no prebuilt jniLibs in the tree'
             }
+        } else if (!rootProject.hasProperty('useJ2v8')) {
+            // Phase 5 optimization: replace 32 MB raw (~9 MB compressed) J2V8 with ~1.3 MB QuickJS
+            // behind a J2V8-compatible facade (pass -PuseJ2v8 to fall back to upstream J2V8).
+            resolutionStrategy.dependencySubstitution {
+                substitute project(':j2v8') using project(':quickjs-v8-compat') because 'QuickJS replaces 32 MB J2V8 for ~8.5 MB smaller APK and lower native RAM'
+            }
         }
     }
     if (rootProject.hasProperty('fdroid')) {
