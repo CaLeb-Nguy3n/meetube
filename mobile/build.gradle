@@ -369,12 +369,14 @@ androidComponents {
 
 def registerEmbeddedArtProfile(variant) {
     def cap = variant.name.capitalize()
+    def isMinified = (variant.buildType == 'release') && !project.hasProperty('disableR8')
+    def dexTask = isMinified ? "minify${cap}WithR8" : "mergeDex${cap}"
     def override = project.findProperty('profgenPath')
     def profgenPath = override != null ? providers.provider { override.toString() }
             : androidComponents.sdkComponents.sdkDirectory.map { it.file('cmdline-tools/latest/bin/profgen').asFile.absolutePath }
     def task = tasks.register("generate${cap}EmbeddedArtProfile", EmbeddedArtProfileTask) {
-        dependsOn("mergeDex${cap}", "merge${cap}ArtProfile")
-        dexFiles.from(layout.buildDirectory.dir("intermediates/dex/${variant.name}/mergeDex${cap}").map {
+        dependsOn(dexTask, "merge${cap}ArtProfile")
+        dexFiles.from(layout.buildDirectory.dir("intermediates/dex/${variant.name}/${dexTask}").map {
             it.asFileTree.matching { include 'classes*.dex' }
         })
         humanReadableProfile.from(layout.buildDirectory.file(
